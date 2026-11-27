@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 3D Studio - GitHub Pages Edition</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { margin: 0; display: flex; height: 100vh; background: #121214; color: #f4f4f5; }
+    
+    .sidebar {
+      width: 370px; background: #18181b; padding: 18px;
+      border-right: 1px solid #27272a; display: flex; flex-direction: column; gap: 14px;
+      overflow-y: auto;
+    }
+    h2 { font-size: 1rem; margin: 0 0 8px 0; color: #38bdf8; }
+    .card {
+      background: #27272a; padding: 14px; border-radius: 10px;
+      border: 1px solid #3f3f46;
+    }
+    input[type="password"] {
+      width: 100%; padding: 9px; border-radius: 6px; border: 1px solid #52525b;
+      background: #18181b; color: #fff; font-size: 0.85rem; margin-bottom: 6px;
+    }
+    label.upload-btn, button.action-btn {
+      display: block; width: 100%; text-align: center; padding: 10px;
+      color: white; border: none; border-radius: 8px; cursor: pointer;
+      font-weight: 600; font-size: 0.9rem; transition: 0.2s;
+    }
+    label.upload-btn { background: #0284c7; }
+    label.upload-btn:hover { background: #0369a1; }
+    
+    button.ai-btn { background: #16a34a; margin-top: 10px; }
+    button.ai-btn:hover { background: #15803d; }
+    
+    .download-group { display: flex; flex-direction: column; gap: 8px; }
+    button.dl-btn { background: #7c3aed; }
+    button.dl-btn:hover { background: #6d28d9; }
+    button.dl-fbx-btn { background: #db2777; }
+    button.dl-fbx-btn:hover { background: #be185d; }
+    button:disabled { background: #3f3f46 !important; color: #71717a; cursor: not-allowed; }
+
+    input[type="file"] { display: none; }
+    .hint { font-size: 0.78rem; color: #a1a1aa; margin-top: 6px; line-height: 1.4; }
+    
+    .multi-view-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;
+    }
+    .view-slot {
+      background: #18181b; border: 1px dashed #52525b; border-radius: 6px;
+      padding: 10px; text-align: center; font-size: 0.8rem; cursor: pointer;
+    }
+    .view-slot.has-file { border-color: #22c55e; color: #4ade80; }
+    #status { font-size: 0.82rem; color: #facc15; margin-top: 8px; word-break: break-word; }
+
+    #canvas-container { flex: 1; position: relative; }
+    .controls-overlay {
+      position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
+      background: rgba(24, 24, 27, 0.85); padding: 8px 16px; border-radius: 20px;
+      font-size: 0.82rem; color: #d4d4d8; pointer-events: none; text-align: center;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <div class="sidebar">
+    <!-- 1. นำเข้าไฟล์โมเดล 3D -->
+    <div class="card">
+      <h2>1. นำเข้าไฟล์โมเดล 3D</h2>
+      <label class="upload-btn" for="modelInput">เลือกไฟล์โมเดล 3D จากเครื่อง</label>
+      <input type="file" id="modelInput" accept=".fbx,.glb,.gltf,.obj,.stl" />
+      <div class="hint">รองรับเฉพาะไฟล์: <b>.FBX, .GLB, .GLTF, .OBJ, .STL</b></div>
+    </div>
+
+    <!-- 2. สร้างโมเดล 3D จากรูปภาพด้วย AI -->
+    <div class="card">
+      <h2>2. สร้างโมเดล 3D ทุกด้านจากรูปภาพ</h2>
+      <input type="password" id="apiKeyInput" placeholder="ใส่ Meshy API Key (บันทึกในเครื่องอัตโนมัติ)" />
+      <div class="hint">อัปโหลดรูปหลายมุมเพื่อให้ AI ปั้นด้านหลังและด้านข้างได้แม่นยำ:</div>
+      
+      <div class="multi-view-grid">
+        <label class="view-slot" id="slot-front">
+          + ด้านหน้า (หลัก)*
+          <input type="file" accept="image/png, image/jpeg, image/webp" onchange="selectImage('front', this)" />
+        </label>
+        <label class="view-slot" id="slot-back">
+          + ด้านหลัง
+          <input type="file" accept="image/png, image/jpeg, image/webp" onchange="selectImage('back', this)" />
+        </label>
+        <label class="view-slot" id="slot-left">
+          + ด้านซ้าย
+          <input type="file" accept="image/png, image/jpeg, image/webp" onchange="selectImage('left', this)" />
+        </label>
+        <label class="view-slot" id="slot-right">
+          + ด้านขวา
+          <input type="file" accept="image/png, image/jpeg, image/webp" onchange="selectImage('right', this)" />
+        </label>
+      </div>
+
+      <button class="action-btn ai-btn" id="generateBtn" onclick="generate3DFromAI()">สั่ง AI สร้างโมเดล 3D</button>
+      <div id="status"></div>
+    </div>
+
+    <!-- 3. ดาวน์โหลดลงเครื่อง -->
+    <div class="card">
+      <h2>3. บันทึกโมเดลลงเครื่อง</h2>
+      <div class="download-group">
+        <button class="action-btn dl-btn" id="downloadGlbBtn" onclick="downloadCurrentModelGLB()" disabled>
+          ดาวน์โหลดเป็นไฟล์ .GLB
+        </button>
+        <button class="action-btn dl-fbx-btn" id="downloadFbxBtn" onclick="downloadOriginalFBX()" disabled>
+          ดาวน์โหลดเป็นไฟล์ .FBX
+        </button>
+      </div>
+      <div class="hint" id="dlHint">ยังไม่มีโมเดลบนหน้าจอ</div>
+    </div>
+  </div>
+
+  <div id="canvas-container">
+    <div class="controls-overlay">1 นิ้ว / คลิกซ้าย: หมุน 360° | 2 นิ้ว / คลิกขวา: เลื่อน & ซูม</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    // บันทึก API Key ไว้ในเบราว์เซอร์ของผู้ใช้เอง (ไม่หลุดขึ้น GitHub)
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    apiKeyInput.value = localStorage.getItem('meshy_api_key') || '';
+    apiKeyInput.addEventListener('input', (e) => {
+      localStorage.setItem('meshy_api_key', e.target.value.trim());
+    });
+
+    // ตั้งค่า 3D Scene
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x18181b);
+
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+    camera.position.set(0, 2, 5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // ประหยัดทรัพยากรเครื่องบนมือถือ
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    container.appendChild(renderer.domElement);
+
+    // แสงสว่างรอบทิศทาง
+    scene.add(new THREE.AmbientLight(0xffffff, 1.3));
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 2);
+    dirLight1.position.set(5, 10, 7);
+    scene.add(dirLight1);
+    const dirLight2 = new THREE.DirectionalLight(0xffffff, 1);
+    dirLight2.position.set(-5, -5, -7);
+    scene.add(dirLight2);
+
+    scene.add(new THREE.GridHelper(10, 10, 0x3f3f46, 0x27272a));
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    let currentModel = null;
+    let currentFbxUrl = null;
+    let currentFileName = 'model_3d';
+
+    function updateDownloadButtons(hasModel, fbxUrl = null, fileName = 'model_3d') {
+      currentFbxUrl = fbxUrl;
+      currentFileName = fileName.replace(/\.[^/.]+$/, "");
+      
+      document.getElementById('downloadGlbBtn').disabled = !hasModel;
+      document.getElementById('downloadFbxBtn').disabled = !fbxUrl;
+      document.getElementById('dlHint').innerText = hasModel 
+        ? `พร้อมดาวน์โหลด: ${currentFileName}` 
+        : 'ยังไม่มีโมเดลบนหน้าจอ';
+    }
+
+    function fitAndCenterModel(object) {
+      if (currentModel) scene.remove(currentModel);
+      
+      const box = new THREE.Box3().setFromObject(object);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const scale = 2.5 / maxDim;
+
+      object.scale.multiplyScalar(scale);
+      object.position.sub(center.multiplyScalar(scale));
+      object.position.y += (size.y * scale) / 2;
+
+      scene.add(object);
+      currentModel = object;
+      controls.target.set(0, (size.y * scale) / 2, 0);
+    }
+
+    function loadModelFromURL(url, extension, fbxUrl = null, fileName = 'ai_model') {
+      const ext = extension.toLowerCase();
+      const onLoaded = (obj) => {
+        fitAndCenterModel(obj);
+        updateDownloadButtons(true, fbxUrl, fileName);
+      };
+
+      if (ext === 'fbx') {
+        new FBXLoader().load(url, onLoaded);
+      } else if (ext === 'glb' || ext === 'gltf') {
+        new GLTFLoader().load(url, (gltf) => onLoaded(gltf.scene));
+      } else if (ext === 'obj') {
+        new OBJLoader().load(url, onLoaded);
+      } else if (ext === 'stl') {
+        new STLLoader().load(url, (geometry) => {
+          const material = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 });
+          onLoaded(new THREE.Mesh(geometry, material));
+        });
+      }
+    }
+
+    // 1. ตรวจสอบและนำเข้าไฟล์โมเดล 3D
+    const ALLOWED_3D_EXT = ['fbx', 'glb', 'gltf', 'obj', 'stl'];
+    document.getElementById('modelInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (!ALLOWED_3D_EXT.includes(ext)) {
+        alert('ไม่อนุญาต! กรุณาเลือกเฉพาะไฟล์โมเดล 3D (.fbx, .glb, .gltf, .obj, .stl)');
+        e.target.value = '';
+        return;
+      }
+
+      const blobURL = URL.createObjectURL(file);
+      const fbxLink = ext === 'fbx' ? blobURL : null;
+      loadModelFromURL(blobURL, ext, fbxLink, file.name);
+    });
+
+    // 2. แปลงไฟล์รูปภาพเป็น Base64 เพื่อส่งให้ AI จากหน้าเว็บโดยตรง
+    const imageFiles = { front: null, back: null, left: null, right: null };
+    window.selectImage = (view, input) => {
+      if (input.files[0]) {
+        imageFiles[view] = input.files[0];
+        const slot = document.getElementById(`slot-${view}`);
+        slot.classList.add('has-file');
+        slot.childNodes[0].nodeValue = `✓ ${view.toUpperCase()} `;
+      }
+    };
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    window.generate3DFromAI = async () => {
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) {
+        alert('กรุณากรอก Meshy API Key ก่อนสั่ง AI สร้างโมเดล');
+        return;
+      }
+      if (!imageFiles.front) {
+        alert('กรุณาอัปโหลดรูปภาพด้านหน้า (หลัก) อย่างน้อย 1 รูป');
+        return;
+      }
+
+      const btn = document.getElementById('generateBtn');
+      const status = document.getElementById('status');
+      btn.disabled = true;
+      status.innerText = 'กำลังอัปโหลดรูปภาพและส่งคำสั่งให้ AI...';
+
+      try {
+        const imageUrls = [];
+        for (const side of ['front', 'back', 'left', 'right']) {
+          if (imageFiles[side]) {
+            imageUrls.push(await fileToBase64(imageFiles[side]));
+          }
+        }
+
+        // เรียก Meshy Multi-Image to 3D API โดยตรงจากเบราว์เซอร์
+        const createRes = await fetch('https://api.meshy.ai/openapi/v1/multi-image-to-3d', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            image_urls: imageUrls,
+            should_texture: true,
+            enable_pbr: true
+          })
+        });
+
+        const createData = await createRes.json();
+        if (!createRes.ok) throw new Error(createData.message || 'API Key ไม่ถูกต้องหรือเครดิตไม่พอ');
+
+        const taskId = createData.result;
+        status.innerText = 'AI กำลังปั้นโครงสร้าง 3D ทุกด้าน (รอประมาณ 30-60 วินาที)...';
+
+        // เช็กสถานะทุก 5 วินาที
+        while (true) {
+          await new Promise(r => setTimeout(r, 5000));
+          const checkRes = await fetch(`https://api.meshy.ai/openapi/v1/multi-image-to-3d/${taskId}`, {
+            headers: { 'Authorization': `Bearer ${apiKey}` }
+          });
+          const taskData = await checkRes.json();
+
+          if (taskData.status === 'SUCCEEDED') {
+            status.innerText = 'สร้างโมเดล 3D สำเร็จ! สามารถกดดาวน์โหลดลงเครื่องได้ด้านล่าง';
+            loadModelFromURL(taskData.model_urls.glb, 'glb', taskData.model_urls.fbx, 'ai_model_3d');
+            break;
+          } else if (taskData.status === 'FAILED') {
+            throw new Error('AI ประมวลผลโมเดลไม่สำเร็จ');
+          } else {
+            status.innerText = `กำลังสร้างโมเดล... (${taskData.progress || 0}%)`;
+          }
+        }
+      } catch (err) {
+        status.innerText = 'ข้อผิดพลาด: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    // 3. ดาวน์โหลดไฟล์ลงเครื่อง
+    window.downloadCurrentModelGLB = () => {
+      if (!currentModel) return;
+      const exporter = new GLTFExporter();
+      exporter.parse(
+        currentModel,
+        (result) => {
+          const blob = new Blob([result], { type: 'application/octet-stream' });
+          triggerDownload(URL.createObjectURL(blob), `${currentFileName}.glb`);
+        },
+        (err) => alert('ส่งออกไฟล์ไม่สำเร็จ: ' + err),
+        { binary: true }
+      );
+    };
+
+    window.downloadOriginalFBX = async () => {
+      if (!currentFbxUrl) return;
+      try {
+        const res = await fetch(currentFbxUrl);
+        const blob = await res.blob();
+        triggerDownload(URL.createObjectURL(blob), `${currentFileName}.fbx`);
+      } catch {
+        triggerDownload(currentFbxUrl, `${currentFileName}.fbx`);
+      }
+    };
+
+    function triggerDownload(url, filename) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    // ปรับขนาดหน้าจออัตโนมัติ (รองรับทั้งแนวตั้งมือถือและแนวนอนคอม)
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
